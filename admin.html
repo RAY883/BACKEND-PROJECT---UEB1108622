@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; }
+    input, textarea, button { padding: 8px; margin: 5px 0; width: 100%; }
+    ul { list-style: none; padding: 0; }
+    li { border: 1px solid #ddd; padding: 10px; margin: 6px 0; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  </style>
+  <script src="config.js"></script>
+</head>
+<body>
+  <h1>Admin Panel</h1>
+  <form id="loginForm">
+    <input type="password" id="password" placeholder="Admin Password" required>
+    <button type="submit">Login</button>
+  </form>
+
+  <div id="adminArea" style="display:none;">
+    <h2>Projects</h2>
+    <form id="projectForm">
+      <input type="text" id="title" placeholder="Title" required>
+      <textarea id="description" placeholder="Description"></textarea>
+      <input type="url" id="link" placeholder="Project Link">
+      <input type="url" id="image" placeholder="Image URL">
+      <button type="submit">Save Project</button>
+    </form>
+    <ul id="projectList"></ul>
+
+    <h2>Contact Messages</h2>
+    <ul id="contactList"></ul>
+  </div>
+
+<script>
+let token = "";
+
+document.getElementById("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const password = document.getElementById("password").value;
+  const res = await fetch(API_BASE + "/api/admin/login", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ password })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    token = data.token;
+    document.getElementById("loginForm").style.display="none";
+    document.getElementById("adminArea").style.display="block";
+    loadProjects();
+    loadContacts();
+  } else {
+    alert("Login failed");
+  }
+});
+
+async function loadProjects(){
+  const res = await fetch(API_BASE + "/api/projects");
+  const projs = await res.json();
+  document.getElementById("projectList").innerHTML = projs.map(p => `
+    <li>
+      <strong>${p.title}</strong> - ${p.description || ""}
+      ${p.link ? `<div><a href="${p.link}" target="_blank">Visit</a></div>` : ""}
+      ${p.image ? `<img src="${p.image}" alt="${p.title}" style="max-width:200px;">` : ""}
+      <div class="row">
+        <button onclick="editProject('${p._id}','${p.title}','${(p.description||'').replace(/"/g,'&quot;')}','${p.link||''}','${p.image||''}')">Edit</button>
+        <button onclick="deleteProject('${p._id}')">Delete</button>
+      </div>
+    </li>
+  `).join("");
+}
+
+function editProject(id, title, description, link, image){
+  document.getElementById("title").value = title;
+  document.getElementById("description").value = description;
+  document.getElementById("link").value = link;
+  document.getElementById("image").value = image;
+  document.getElementById("projectForm").dataset.editId = id;
+}
+
+async function deleteProject(id){
+  if(confirm("Delete this project?")){
+    await fetch(API_BASE + "/api/admin/projects/"+id, {
+      method:"DELETE",
+      headers: { Authorization:"Bearer "+token }
+    });
+    loadProjects();
+  }
+}
+
+document.getElementById("projectForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const title = document.getElementById("title").value;
+  const description = document.getElementById("description").value;
+  const link = document.getElementById("link").value;
+  const image = document.getElementById("image").value;
+  const editId = document.getElementById("projectForm").dataset.editId;
+
+  if (editId){
+    const res = await fetch(API_BASE + "/api/admin/projects/"+editId, {
+      method:"PUT",
+      headers: { "Content-Type":"application/json", Authorization:"Bearer "+token },
+      body: JSON.stringify({ title, description, link, image })
+    });
+    if(res.ok){
+      document.getElementById("projectForm").reset();
+      delete document.getElementById("projectForm").dataset.editId;
+      loadProjects();
+    } else {
+      alert("Error updating project");
+    }
+  } else {
+    const res = await fetch(API_BASE + "/api/admin/projects", {
+      method:"POST",
+      headers: { "Content-Type":"application/json", Authorization:"Bearer "+token },
+      body: JSON.stringify({ title, description, link, image })
+    });
+    if(res.ok){
+      document.getElementById("projectForm").reset();
+      loadProjects();
+    } else {
+      alert("Error adding project");
+    }
+  }
+});
+
+async function loadContacts(){
+  const res = await fetch(API_BASE + "/api/admin/contacts", {
+    headers: { Authorization:"Bearer "+token }
+  });
+  const msgs = await res.json();
+  document.getElementById("contactList").innerHTML = msgs.map(m => `
+    <li>
+      <strong>${m.name}</strong> (${m.email}): ${m.message}
+      <button onclick="deleteContact('${m._id}')">Delete</button>
+    </li>
+  `).join("");
+}
+
+async function deleteContact(id){
+  if(confirm("Delete this message?")){
+    await fetch(API_BASE + "/api/admin/contacts/"+id, {
+      method:"DELETE",
+      headers: { Authorization:"Bearer "+token }
+    });
+    loadContacts();
+  }
+}
+</script>
+</body>
+</html>
